@@ -1,0 +1,1428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LabelForge — PDF to ZPL Converter</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  :root {
+    --bg-primary: #0a0a0f;
+    --bg-secondary: #12121a;
+    --bg-tertiary: #1a1a26;
+    --bg-card: #15151f;
+    --border: #2a2a3a;
+    --border-hover: #3a3a5a;
+    --text-primary: #e8e8f0;
+    --text-secondary: #8888a0;
+    --text-muted: #5a5a70;
+    --accent: #00d4aa;
+    --accent-hover: #00e8bb;
+    --accent-dim: rgba(0, 212, 170, 0.1);
+    --accent-glow: rgba(0, 212, 170, 0.15);
+    --warning: #ffaa33;
+    --error: #ff4466;
+    --success: #00d4aa;
+    --radius: 10px;
+    --radius-sm: 6px;
+    --shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Subtle grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0, 212, 170, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 212, 170, 0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* ── Header ── */
+  header {
+    padding: 28px 0;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 40px;
+  }
+
+  .header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .logo-icon {
+    width: 40px;
+    height: 40px;
+    background: linear-gradient(135deg, var(--accent), #0088ff);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    font-weight: 700;
+    color: #000;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .logo-text {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+  }
+
+  .logo-text span { color: var(--accent); }
+
+  .version-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    padding: 4px 10px;
+    background: var(--accent-dim);
+    border: 1px solid rgba(0, 212, 170, 0.2);
+    border-radius: 20px;
+    color: var(--accent);
+    letter-spacing: 0.5px;
+  }
+
+  /* ── Main Layout ── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 28px;
+    min-height: calc(100vh - 160px);
+  }
+
+  /* ── Sidebar / Settings ── */
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px;
+    transition: border-color 0.2s;
+  }
+
+  .card:hover { border-color: var(--border-hover); }
+
+  .card-title {
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: var(--text-secondary);
+    margin-bottom: 18px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .card-title svg { width: 16px; height: 16px; stroke: var(--accent); }
+
+  /* Form Controls */
+  .form-group {
+    margin-bottom: 16px;
+  }
+
+  .form-group:last-child { margin-bottom: 0; }
+
+  label {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    margin-bottom: 7px;
+  }
+
+  select, input[type="number"], input[type="text"] {
+    width: 100%;
+    padding: 10px 14px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  select:focus, input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+  }
+
+  select { cursor: pointer; appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238888a0' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 36px;
+  }
+
+  .row-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .checkbox-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+  }
+
+  .checkbox-group input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .checkbox-group label {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+
+  .help-text {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 5px;
+    line-height: 1.5;
+  }
+
+  /* ── Main Content Area ── */
+  .content {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  /* ── Drop Zone ── */
+  .drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 52px 40px;
+    text-align: center;
+    transition: all 0.3s;
+    cursor: pointer;
+    background: var(--bg-card);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .drop-zone::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at center, var(--accent-dim), transparent 70%);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .drop-zone:hover, .drop-zone.dragover {
+    border-color: var(--accent);
+    background: rgba(0, 212, 170, 0.03);
+  }
+
+  .drop-zone:hover::before, .drop-zone.dragover::before { opacity: 1; }
+
+  .drop-icon {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 20px;
+    border-radius: 50%;
+    background: var(--accent-dim);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    z-index: 1;
+  }
+
+  .drop-icon svg { width: 28px; height: 28px; stroke: var(--accent); }
+
+  .drop-zone h3 {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 8px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .drop-zone p {
+    color: var(--text-secondary);
+    font-size: 14px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .drop-zone p span { color: var(--accent); text-decoration: underline; cursor: pointer; }
+
+  #fileInput { display: none; }
+
+  /* File loaded state */
+  .file-info {
+    display: none;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 20px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .file-info.visible { display: flex; }
+
+  .file-icon-small {
+    width: 42px;
+    height: 42px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #ff4466, #ff6644);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+    flex-shrink: 0;
+  }
+
+  .file-details { flex: 1; }
+  .file-name { font-weight: 600; font-size: 14px; }
+  .file-meta { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+
+  .btn-remove {
+    padding: 8px;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-remove:hover { border-color: var(--error); color: var(--error); }
+
+  /* ── Action Buttons ── */
+  .actions {
+    display: flex;
+    gap: 12px;
+  }
+
+  .btn {
+    padding: 13px 28px;
+    border-radius: var(--radius-sm);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    border: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .btn svg { width: 18px; height: 18px; }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #000;
+  }
+
+  .btn-primary:hover {
+    background: var(--accent-hover);
+    box-shadow: 0 0 24px var(--accent-glow);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  .btn-secondary {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+  }
+
+  .btn-secondary:hover { border-color: var(--border-hover); }
+
+  /* ── Preview + Output ── */
+  .output-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    flex: 1;
+  }
+
+  .preview-panel, .output-panel {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .panel-header {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--bg-tertiary);
+  }
+
+  .panel-title {
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text-secondary);
+  }
+
+  .panel-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .btn-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-icon:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-icon svg { width: 16px; height: 16px; }
+
+  .preview-canvas-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: var(--bg-primary);
+    min-height: 380px;
+    position: relative;
+    overflow: auto;
+  }
+
+  .preview-canvas-wrap canvas {
+    max-width: 100%;
+    max-height: 100%;
+    box-shadow: 0 4px 32px rgba(0,0,0,0.5);
+    border-radius: 4px;
+  }
+
+  .preview-placeholder {
+    text-align: center;
+    color: var(--text-muted);
+  }
+
+  .preview-placeholder svg { width: 48px; height: 48px; margin-bottom: 12px; stroke: var(--text-muted); opacity: 0.4; }
+  .preview-placeholder p { font-size: 14px; }
+
+  .zpl-output {
+    flex: 1;
+    padding: 20px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--accent);
+    background: var(--bg-primary);
+    white-space: pre-wrap;
+    word-break: break-all;
+    overflow: auto;
+    min-height: 380px;
+    max-height: 600px;
+  }
+
+  .zpl-placeholder {
+    color: var(--text-muted);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    text-align: center;
+    padding-top: 140px;
+  }
+
+  /* ── Conversion Log ── */
+  .log-panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .log-content {
+    padding: 16px 20px;
+    max-height: 180px;
+    overflow-y: auto;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    line-height: 1.8;
+  }
+
+  .log-entry {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .log-time { color: var(--text-muted); white-space: nowrap; }
+  .log-msg { color: var(--text-secondary); }
+  .log-msg.success { color: var(--success); }
+  .log-msg.warning { color: var(--warning); }
+  .log-msg.error { color: var(--error); }
+
+  /* ── Stats Bar ── */
+  .stats-bar {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .stat-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    font-size: 13px;
+  }
+
+  .stat-chip .stat-label { color: var(--text-muted); }
+  .stat-chip .stat-value { color: var(--text-primary); font-weight: 600; font-family: 'JetBrains Mono', monospace; }
+
+  /* ── Progress ── */
+  .progress-bar {
+    display: none;
+    height: 3px;
+    background: var(--bg-tertiary);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .progress-bar.active { display: block; }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), #0088ff);
+    border-radius: 2px;
+    transition: width 0.3s ease;
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 1100px) {
+    .main-grid { grid-template-columns: 1fr; }
+    .output-grid { grid-template-columns: 1fr; }
+  }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--border-hover); }
+
+  /* ── Animation ── */
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .animate-in { animation: fadeIn 0.4s ease both; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  .processing { animation: pulse 1.5s ease-in-out infinite; }
+
+  /* Multi-page nav */
+  .page-nav {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .page-nav button {
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    transition: all 0.2s;
+  }
+
+  .page-nav button:hover { border-color: var(--accent); color: var(--accent); }
+  .page-nav span { font-size: 12px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <!-- Header -->
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        <div class="logo-icon">LF</div>
+        <div class="logo-text">Label<span>Forge</span></div>
+      </div>
+      <div class="version-badge">v1.0 STANDALONE</div>
+    </div>
+  </header>
+
+  <div class="main-grid">
+    <!-- Sidebar Settings -->
+    <aside class="sidebar">
+      <!-- Label Size -->
+      <div class="card animate-in" style="animation-delay: 0.05s">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 3v18"/></svg>
+          Label Size
+        </div>
+        <div class="form-group">
+          <label for="labelPreset">Preset</label>
+          <select id="labelPreset" onchange="applyPreset()">
+            <option value="4x6">4" × 6" — Shipping Label</option>
+            <option value="4x4">4" × 4" — Square Label</option>
+            <option value="4x3">4" × 3" — Product Label</option>
+            <option value="4x2">4" × 2" — Address Label</option>
+            <option value="3x2">3" × 2" — Small Label</option>
+            <option value="2x1">2" × 1" — Jewelry / Price Tag</option>
+            <option value="4x1.5">4" × 1.5" — Shelf Label</option>
+            <option value="custom">Custom Size</option>
+          </select>
+        </div>
+        <div class="row-2">
+          <div class="form-group">
+            <label for="labelWidth">Width (inches)</label>
+            <input type="number" id="labelWidth" value="4" step="0.1" min="0.5" max="12">
+          </div>
+          <div class="form-group">
+            <label for="labelHeight">Height (inches)</label>
+            <input type="number" id="labelHeight" value="6" step="0.1" min="0.5" max="24">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="dpi">Print Density (DPI)</label>
+          <select id="dpi">
+            <option value="152">152 DPI</option>
+            <option value="203" selected>203 DPI</option>
+            <option value="300">300 DPI</option>
+            <option value="600">600 DPI</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Barcode Settings -->
+      <div class="card animate-in" style="animation-delay: 0.1s">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="1"/><line x1="6" y1="8" x2="6" y2="16"/><line x1="9" y1="8" x2="9" y2="16"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="15" y1="8" x2="15" y2="16"/><line x1="18" y1="8" x2="18" y2="16"/></svg>
+          Barcode Optimization
+        </div>
+        <div class="checkbox-group">
+          <input type="checkbox" id="detectBarcodes" checked>
+          <label for="detectBarcodes">Detect & convert barcodes</label>
+        </div>
+        <p class="help-text">Replaces raster barcode images with native ZPL barcode commands (^BC, ^BY, ^BQ) for sharper prints and smaller file size.</p>
+        <div class="checkbox-group">
+          <input type="checkbox" id="optimizeBarWidth" checked>
+          <label for="optimizeBarWidth">Optimize bar width ratio</label>
+        </div>
+        <div class="form-group" style="margin-top: 8px">
+          <label for="barcodeType">Default barcode type</label>
+          <select id="barcodeType">
+            <option value="auto">Auto-detect</option>
+            <option value="128">Code 128</option>
+            <option value="39">Code 39</option>
+            <option value="ean13">EAN-13</option>
+            <option value="upca">UPC-A</option>
+            <option value="qr">QR Code</option>
+            <option value="dm">DataMatrix</option>
+            <option value="pdf417">PDF417</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Text Settings -->
+      <div class="card animate-in" style="animation-delay: 0.15s">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>
+          Text Parsing
+        </div>
+        <div class="checkbox-group">
+          <input type="checkbox" id="parseText" checked>
+          <label for="parseText">Extract text objects</label>
+        </div>
+        <p class="help-text">Converts PDF text to native ZPL ^FO/^FD fields instead of rasterizing. Results in cleaner output and editable labels.</p>
+        <div class="form-group" style="margin-top: 10px">
+          <label for="defaultFont">ZPL Font</label>
+          <select id="defaultFont">
+            <option value="0">Font 0 (Default)</option>
+            <option value="A">Font A (9×5)</option>
+            <option value="B">Font B (11×7)</option>
+            <option value="D">Font D (18×10)</option>
+            <option value="E">Font E (28×15)</option>
+            <option value="F">Font F (26×13)</option>
+            <option value="G">Font G (60×40)</option>
+          </select>
+        </div>
+        <div class="checkbox-group">
+          <input type="checkbox" id="boldDetect" checked>
+          <label for="boldDetect">Detect bold text</label>
+        </div>
+      </div>
+
+      <!-- Output Options -->
+      <div class="card animate-in" style="animation-delay: 0.2s">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.32 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+          Output Options
+        </div>
+        <div class="form-group">
+          <label for="imageMode">Image encoding</label>
+          <select id="imageMode">
+            <option value="gfa">^GFA (ASCII hex — most compatible)</option>
+            <option value="gfb">^GFB (Binary — smaller size)</option>
+            <option value="gz">~DG + ^XG (Compressed)</option>
+          </select>
+        </div>
+        <div class="checkbox-group">
+          <input type="checkbox" id="addPrintQty">
+          <label for="addPrintQty">Include ^PQ (print quantity)</label>
+        </div>
+        <div class="form-group" id="printQtyGroup" style="display:none">
+          <label for="printQty">Quantity</label>
+          <input type="number" id="printQty" value="1" min="1" max="9999">
+        </div>
+        <div class="checkbox-group">
+          <input type="checkbox" id="invertColors">
+          <label for="invertColors">Invert colors (dark mode labels)</label>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="content">
+      <!-- Drop Zone -->
+      <div class="drop-zone animate-in" id="dropZone" style="animation-delay: 0.05s">
+        <div class="drop-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        </div>
+        <h3>Drop your PDF label here</h3>
+        <p>or <span onclick="document.getElementById('fileInput').click()">browse files</span> to upload</p>
+        <input type="file" id="fileInput" accept="application/pdf">
+      </div>
+
+      <!-- File Info -->
+      <div class="file-info" id="fileInfo">
+        <div class="file-icon-small">PDF</div>
+        <div class="file-details">
+          <div class="file-name" id="fileName">—</div>
+          <div class="file-meta" id="fileMeta">—</div>
+        </div>
+        <button class="btn-remove" onclick="removeFile()" title="Remove file">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- Progress -->
+      <div class="progress-bar" id="progressBar">
+        <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+      </div>
+
+      <!-- Actions -->
+      <div class="actions animate-in" style="animation-delay: 0.1s">
+        <button class="btn btn-primary" id="convertBtn" disabled onclick="convertPDF()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/></svg>
+          Convert to ZPL
+        </button>
+        <button class="btn btn-secondary" id="downloadBtn" disabled onclick="downloadZPL()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Download .zpl
+        </button>
+        <button class="btn btn-secondary" id="copyBtn" disabled onclick="copyZPL()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+          Copy
+        </button>
+      </div>
+
+      <!-- Stats -->
+      <div class="stats-bar" id="statsBar" style="display:none">
+        <div class="stat-chip"><span class="stat-label">Text fields</span><span class="stat-value" id="statText">0</span></div>
+        <div class="stat-chip"><span class="stat-label">Barcodes</span><span class="stat-value" id="statBarcodes">0</span></div>
+        <div class="stat-chip"><span class="stat-label">Graphics</span><span class="stat-value" id="statGraphics">0</span></div>
+        <div class="stat-chip"><span class="stat-label">ZPL size</span><span class="stat-value" id="statSize">0 KB</span></div>
+        <div class="stat-chip"><span class="stat-label">Pages</span><span class="stat-value" id="statPages">1</span></div>
+      </div>
+
+      <!-- Output Grid -->
+      <div class="output-grid animate-in" style="animation-delay: 0.15s">
+        <!-- PDF Preview -->
+        <div class="preview-panel">
+          <div class="panel-header">
+            <span class="panel-title">PDF Preview</span>
+            <div class="page-nav" id="pageNav" style="display:none">
+              <button onclick="prevPage()">‹</button>
+              <span id="pageIndicator">1/1</span>
+              <button onclick="nextPage()">›</button>
+            </div>
+          </div>
+          <div class="preview-canvas-wrap" id="previewWrap">
+            <div class="preview-placeholder" id="previewPlaceholder">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+              <p>PDF preview will appear here</p>
+            </div>
+            <canvas id="pdfCanvas" style="display:none"></canvas>
+          </div>
+        </div>
+
+        <!-- ZPL Output -->
+        <div class="output-panel">
+          <div class="panel-header">
+            <span class="panel-title">ZPL Output</span>
+            <div class="panel-actions">
+              <button class="btn-icon" title="Copy ZPL" onclick="copyZPL()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+              </button>
+              <button class="btn-icon" title="Download" onclick="downloadZPL()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="zpl-output" id="zplOutput">
+            <div class="zpl-placeholder">ZPL code will appear here after conversion</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Conversion Log -->
+      <div class="log-panel animate-in" style="animation-delay: 0.2s">
+        <div class="panel-header">
+          <span class="panel-title">Conversion Log</span>
+          <button class="btn-icon" title="Clear log" onclick="clearLog()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+          </button>
+        </div>
+        <div class="log-content" id="logContent">
+          <div class="log-entry">
+            <span class="log-time">--:--:--</span>
+            <span class="log-msg">Ready. Upload a PDF to begin conversion.</span>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+// PDF.js worker
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ── State ──
+let pdfDoc = null;
+let pdfFile = null;
+let currentPage = 1;
+let totalPages = 1;
+let generatedZPL = '';
+let conversionStats = { text: 0, barcodes: 0, graphics: 0, size: 0 };
+
+// ── Label Presets ──
+const presets = {
+  '4x6':   [4, 6],
+  '4x4':   [4, 4],
+  '4x3':   [4, 3],
+  '4x2':   [4, 2],
+  '3x2':   [3, 2],
+  '2x1':   [2, 1],
+  '4x1.5': [4, 1.5],
+};
+
+function applyPreset() {
+  const val = document.getElementById('labelPreset').value;
+  if (presets[val]) {
+    document.getElementById('labelWidth').value = presets[val][0];
+    document.getElementById('labelHeight').value = presets[val][1];
+  }
+}
+
+// Toggle print qty field
+document.getElementById('addPrintQty').addEventListener('change', function() {
+  document.getElementById('printQtyGroup').style.display = this.checked ? 'block' : 'none';
+});
+
+// ── File Handling ──
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', (e) => { if (e.target.files.length) handleFile(e.target.files[0]); });
+
+async function handleFile(file) {
+  if (file.type !== 'application/pdf') {
+    log('Only PDF files are supported.', 'error');
+    return;
+  }
+
+  pdfFile = file;
+  document.getElementById('fileName').textContent = file.name;
+  document.getElementById('fileMeta').textContent = formatBytes(file.size);
+  document.getElementById('fileInfo').classList.add('visible');
+  dropZone.style.display = 'none';
+  document.getElementById('convertBtn').disabled = false;
+
+  log(`Loaded: ${file.name} (${formatBytes(file.size)})`);
+
+  // Load PDF
+  const arrayBuffer = await file.arrayBuffer();
+  pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  totalPages = pdfDoc.numPages;
+  currentPage = 1;
+
+  log(`PDF has ${totalPages} page(s)`, 'success');
+  document.getElementById('statPages').textContent = totalPages;
+
+  if (totalPages > 1) {
+    document.getElementById('pageNav').style.display = 'flex';
+  }
+  updatePageIndicator();
+  renderPage(currentPage);
+}
+
+function removeFile() {
+  pdfDoc = null;
+  pdfFile = null;
+  generatedZPL = '';
+  currentPage = 1;
+  totalPages = 1;
+  document.getElementById('fileInfo').classList.remove('visible');
+  dropZone.style.display = '';
+  document.getElementById('convertBtn').disabled = true;
+  document.getElementById('downloadBtn').disabled = true;
+  document.getElementById('copyBtn').disabled = true;
+  document.getElementById('pdfCanvas').style.display = 'none';
+  document.getElementById('previewPlaceholder').style.display = '';
+  document.getElementById('zplOutput').innerHTML = '<div class="zpl-placeholder">ZPL code will appear here after conversion</div>';
+  document.getElementById('statsBar').style.display = 'none';
+  document.getElementById('pageNav').style.display = 'none';
+  fileInput.value = '';
+  log('File removed');
+}
+
+// ── Page Navigation ──
+function prevPage() { if (currentPage > 1) { currentPage--; renderPage(currentPage); updatePageIndicator(); } }
+function nextPage() { if (currentPage < totalPages) { currentPage++; renderPage(currentPage); updatePageIndicator(); } }
+function updatePageIndicator() { document.getElementById('pageIndicator').textContent = `${currentPage}/${totalPages}`; }
+
+async function renderPage(pageNum) {
+  const page = await pdfDoc.getPage(pageNum);
+  const scale = 1.5;
+  const viewport = page.getViewport({ scale });
+  const canvas = document.getElementById('pdfCanvas');
+  const ctx = canvas.getContext('2d');
+  canvas.height = viewport.height;
+  canvas.width = viewport.width;
+  canvas.style.display = 'block';
+  document.getElementById('previewPlaceholder').style.display = 'none';
+
+  await page.render({ canvasContext: ctx, viewport }).promise;
+}
+
+// ── Main Conversion Engine ──
+async function convertPDF() {
+  if (!pdfDoc) return;
+
+  const btn = document.getElementById('convertBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="processing">Converting…</span>';
+  showProgress(0);
+
+  conversionStats = { text: 0, barcodes: 0, graphics: 0, size: 0 };
+
+  const dpi = parseInt(document.getElementById('dpi').value);
+  const labelW = parseFloat(document.getElementById('labelWidth').value);
+  const labelH = parseFloat(document.getElementById('labelHeight').value);
+  const dotsW = Math.round(labelW * dpi);
+  const dotsH = Math.round(labelH * dpi);
+  const parseText = document.getElementById('parseText').checked;
+  const detectBarcodes = document.getElementById('detectBarcodes').checked;
+  const defaultFont = document.getElementById('defaultFont').value;
+  const imageMode = document.getElementById('imageMode').value;
+  const invertColors = document.getElementById('invertColors').checked;
+  const addPrintQty = document.getElementById('addPrintQty').checked;
+  const printQty = parseInt(document.getElementById('printQty').value) || 1;
+
+  log(`Starting conversion: ${dotsW}×${dotsH} dots @ ${dpi} DPI`);
+  log(`Options: text=${parseText}, barcodes=${detectBarcodes}, font=${defaultFont}`);
+
+  let allZPL = '';
+
+  for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+    showProgress((pageNum - 1) / totalPages * 50);
+    log(`Processing page ${pageNum}/${totalPages}...`);
+
+    const page = await pdfDoc.getPage(pageNum);
+
+    // Start ZPL for this label
+    let zpl = '^XA\n';
+    zpl += `^PW${dotsW}\n`;
+    zpl += `^LL${dotsH}\n`;
+    zpl += '^CI28\n'; // UTF-8
+
+    // ── Extract text content ──
+    let textFields = [];
+    if (parseText) {
+      try {
+        const textContent = await page.getTextContent();
+        const viewport = page.getViewport({ scale: 1 });
+
+        textContent.items.forEach(item => {
+          if (!item.str || !item.str.trim()) return;
+
+          const tx = item.transform;
+          const pdfW = viewport.width;
+          const pdfH = viewport.height;
+
+          // PDF transform: [scaleX, skewY, skewX, scaleY, translateX, translateY]
+          // PDF origin is bottom-left; ZPL origin is top-left
+          const pdfX = tx[4];
+          const pdfY = tx[5]; // distance from bottom
+          const fontSize = Math.abs(tx[3]) || item.height; // scaleY or item height
+
+          // Map to ZPL dot coordinates
+          const x = Math.round((pdfX / pdfW) * dotsW);
+          const y = Math.round(((pdfH - pdfY) / pdfH) * dotsH); // flip Y axis
+
+          // Scale font size to ZPL
+          const zplFontH = Math.max(10, Math.round((fontSize / viewport.height) * dotsH));
+          const zplFontW = Math.round(zplFontH * 0.6);
+
+          textFields.push({
+            text: item.str,
+            x: Math.max(0, x),
+            y: Math.max(0, y),
+            fontH: zplFontH,
+            fontW: zplFontW,
+            bold: item.fontName && item.fontName.toLowerCase().includes('bold')
+          });
+        });
+
+        // Detect potential barcodes in text
+        if (detectBarcodes) {
+          textFields = textFields.filter(field => {
+            const barcodeZPL = detectBarcodeFromText(field, dotsW, dotsH);
+            if (barcodeZPL) {
+              zpl += barcodeZPL;
+              conversionStats.barcodes++;
+              log(`Detected barcode: "${field.text.substring(0, 20)}..."`, 'success');
+              return false; // remove from text fields
+            }
+            return true;
+          });
+        }
+
+        // Add remaining text fields
+        textFields.forEach(field => {
+          if (field.bold && document.getElementById('boldDetect').checked) {
+            zpl += `^FO${field.x},${field.y}^A${defaultFont},${field.fontH},${field.fontW}^FB${dotsW - field.x},1,,L^FD${escapeZPL(field.text)}^FS\n`;
+            // Double-strike for bold effect
+            zpl += `^FO${field.x + 1},${field.y}^A${defaultFont},${field.fontH},${field.fontW}^FB${dotsW - field.x},1,,L^FD${escapeZPL(field.text)}^FS\n`;
+          } else {
+            zpl += `^FO${field.x},${field.y}^A${defaultFont},${field.fontH},${field.fontW}^FB${dotsW - field.x},1,,L^FD${escapeZPL(field.text)}^FS\n`;
+          }
+          conversionStats.text++;
+        });
+
+        log(`Extracted ${textFields.length} text field(s)`, 'success');
+      } catch (e) {
+        log(`Text extraction warning: ${e.message}`, 'warning');
+      }
+    }
+
+    showProgress(50 + (pageNum / totalPages * 20));
+
+    // ── Render page as raster image for graphics ──
+    // Get the natural PDF page size at scale=1 (72 DPI)
+    const baseViewport = page.getViewport({ scale: 1 });
+    const scaleX = dotsW / baseViewport.width;
+    const scaleY = dotsH / baseViewport.height;
+    const renderScale = Math.min(scaleX, scaleY); // fit label
+    const renderViewport = page.getViewport({ scale: renderScale });
+
+    const offCanvas = document.createElement('canvas');
+    offCanvas.width = dotsW;
+    offCanvas.height = dotsH;
+    const offCtx = offCanvas.getContext('2d');
+    offCtx.fillStyle = 'white';
+    offCtx.fillRect(0, 0, dotsW, dotsH);
+
+    // Center the rendered page on the label canvas
+    const offsetX = (dotsW - renderViewport.width) / 2;
+    const offsetY = (dotsH - renderViewport.height) / 2;
+    offCtx.translate(offsetX, offsetY);
+
+    await page.render({
+      canvasContext: offCtx,
+      viewport: renderViewport
+    }).promise;
+
+    // Reset transform
+    offCtx.setTransform(1, 0, 0, 1, 0, 0);
+
+    showProgress(50 + (pageNum / totalPages * 40));
+
+    // Get image data
+    const imageData = offCtx.getImageData(0, 0, dotsW, dotsH);
+    const pixels = imageData.data;
+
+    // Convert to monochrome bitmap
+    const bytesPerRow = Math.ceil(dotsW / 8);
+    const totalBytes = bytesPerRow * dotsH;
+    const bitmap = new Uint8Array(totalBytes);
+
+    for (let row = 0; row < dotsH; row++) {
+      for (let col = 0; col < dotsW; col++) {
+        const pixelIdx = (row * dotsW + col) * 4;
+        const r = pixels[pixelIdx];
+        const g = pixels[pixelIdx + 1];
+        const b = pixels[pixelIdx + 2];
+        const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+
+        let isBlack = gray < 128;
+        if (invertColors) isBlack = !isBlack;
+
+        if (isBlack) {
+          const byteIdx = row * bytesPerRow + Math.floor(col / 8);
+          const bitIdx = 7 - (col % 8);
+          bitmap[byteIdx] |= (1 << bitIdx);
+        }
+      }
+    }
+
+    // Check if there's actual graphic content (not just text)
+    let hasGraphics = false;
+    if (!parseText) {
+      hasGraphics = true; // always include if text parsing disabled
+    } else {
+      // Check if bitmap has content beyond text areas
+      let blackPixels = 0;
+      for (let i = 0; i < bitmap.length; i++) {
+        blackPixels += countBits(bitmap[i]);
+      }
+      hasGraphics = blackPixels > (dotsW * dotsH * 0.001); // more than 0.1% black
+    }
+
+    if (hasGraphics) {
+      // Encode graphic data
+      if (imageMode === 'gfa') {
+        // ^GFA - ASCII Hex
+        let hexData = '';
+        for (let i = 0; i < bitmap.length; i++) {
+          hexData += bitmap[i].toString(16).padStart(2, '0').toUpperCase();
+        }
+
+        // Apply ZPL compression (run-length encoding)
+        const compressed = compressZPLGraphic(hexData, bytesPerRow);
+
+        zpl += `^FO0,0^GFA,${totalBytes},${totalBytes},${bytesPerRow},\n`;
+        zpl += compressed + '\n';
+      } else if (imageMode === 'gfb') {
+        let hexData = '';
+        for (let i = 0; i < bitmap.length; i++) {
+          hexData += bitmap[i].toString(16).padStart(2, '0').toUpperCase();
+        }
+        zpl += `^FO0,0^GFA,${totalBytes},${totalBytes},${bytesPerRow},\n`;
+        zpl += hexData + '\n';
+      } else {
+        // ~DG approach
+        let hexData = '';
+        for (let i = 0; i < bitmap.length; i++) {
+          hexData += bitmap[i].toString(16).padStart(2, '0').toUpperCase();
+        }
+        zpl = `~DGR:LABEL.GRF,${totalBytes},${bytesPerRow},\n${hexData}\n` + zpl;
+        zpl += `^FO0,0^XGR:LABEL.GRF,1,1^FS\n`;
+      }
+      conversionStats.graphics++;
+      log(`Encoded graphic layer (${formatBytes(totalBytes)})`, 'success');
+    }
+
+    showProgress(50 + (pageNum / totalPages * 48));
+
+    // Print quantity
+    if (addPrintQty && printQty > 1) {
+      zpl += `^PQ${printQty}\n`;
+    }
+
+    zpl += '^XZ\n';
+
+    if (pageNum > 1) allZPL += '\n';
+    allZPL += zpl;
+  }
+
+  generatedZPL = allZPL;
+  conversionStats.size = new Blob([allZPL]).size;
+
+  // Display output
+  document.getElementById('zplOutput').textContent = allZPL;
+  document.getElementById('downloadBtn').disabled = false;
+  document.getElementById('copyBtn').disabled = false;
+
+  // Update stats
+  document.getElementById('statsBar').style.display = 'flex';
+  document.getElementById('statText').textContent = conversionStats.text;
+  document.getElementById('statBarcodes').textContent = conversionStats.barcodes;
+  document.getElementById('statGraphics').textContent = conversionStats.graphics;
+  document.getElementById('statSize').textContent = formatBytes(conversionStats.size);
+
+  showProgress(100);
+  setTimeout(() => hideProgress(), 800);
+
+  log(`Conversion complete! ZPL size: ${formatBytes(conversionStats.size)}`, 'success');
+
+  btn.disabled = false;
+  btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/></svg> Convert to ZPL`;
+}
+
+// ── Barcode Detection ──
+function detectBarcodeFromText(field, dotsW, dotsH) {
+  const text = field.text.trim();
+  const barcodeType = document.getElementById('barcodeType').value;
+
+  // Auto-detect barcode patterns
+  if (barcodeType === 'auto') {
+    // UPC-A: 12 digits
+    if (/^\d{12}$/.test(text)) {
+      return `^FO${field.x},${field.y}^BY2^BU,${Math.min(80, field.fontH * 2)},Y,N^FD${text}^FS\n`;
+    }
+    // EAN-13: 13 digits
+    if (/^\d{13}$/.test(text)) {
+      return `^FO${field.x},${field.y}^BY2^BE,${Math.min(80, field.fontH * 2)},Y,N^FD${text}^FS\n`;
+    }
+    // Code 128: alphanumeric with length
+    if (/^[A-Za-z0-9\-\.\/\s]{4,48}$/.test(text) && text.length > 6) {
+      return `^FO${field.x},${field.y}^BY2^BCN,${Math.min(80, field.fontH * 2)},Y,N,N^FD${text}^FS\n`;
+    }
+    // QR potential: URLs or long mixed content
+    if (/^https?:\/\//i.test(text) || text.length > 30) {
+      return `^FO${field.x},${field.y}^BQN,2,5^FDQA,${text}^FS\n`;
+    }
+    return null;
+  }
+
+  // Specific barcode type
+  const h = Math.min(100, field.fontH * 2);
+  switch (barcodeType) {
+    case '128':
+      return `^FO${field.x},${field.y}^BY2^BCN,${h},Y,N,N^FD${text}^FS\n`;
+    case '39':
+      return `^FO${field.x},${field.y}^BY2^B3N,N,${h},Y,N^FD${text}^FS\n`;
+    case 'ean13':
+      if (/^\d{13}$/.test(text))
+        return `^FO${field.x},${field.y}^BY2^BE,${h},Y,N^FD${text}^FS\n`;
+      return null;
+    case 'upca':
+      if (/^\d{12}$/.test(text))
+        return `^FO${field.x},${field.y}^BY2^BU,${h},Y,N^FD${text}^FS\n`;
+      return null;
+    case 'qr':
+      return `^FO${field.x},${field.y}^BQN,2,5^FDQA,${text}^FS\n`;
+    case 'dm':
+      return `^FO${field.x},${field.y}^BXN,5,200^FD${text}^FS\n`;
+    case 'pdf417':
+      return `^FO${field.x},${field.y}^B7N,5,2,2,,,^FD${text}^FS\n`;
+  }
+  return null;
+}
+
+// ── ZPL Graphic Compression ──
+function compressZPLGraphic(hexData, bytesPerRow) {
+  const charsPerRow = bytesPerRow * 2;
+  let result = '';
+
+  // ZPL compression mapping
+  const zplMap = {
+    1: 'G', 2: 'H', 3: 'I', 4: 'J', 5: 'K', 6: 'L', 7: 'M', 8: 'N',
+    9: 'O', 10: 'P', 11: 'Q', 12: 'R', 13: 'S', 14: 'T', 15: 'U', 16: 'V',
+    17: 'W', 18: 'X', 19: 'Y', 20: 'g', 40: 'h', 60: 'i', 80: 'j',
+    100: 'k', 120: 'l', 140: 'm', 160: 'n', 180: 'o', 200: 'p',
+    220: 'q', 240: 'r', 260: 's', 280: 't', 300: 'u', 320: 'v',
+    340: 'w', 360: 'x', 380: 'y', 400: 'z'
+  };
+
+  function encodeRepeat(char, count) {
+    if (count === 1) return char;
+    let encoded = '';
+    while (count > 0) {
+      // Find largest value <= count
+      let best = 1;
+      for (const [val] of Object.entries(zplMap).reverse()) {
+        if (parseInt(val) <= count) { best = parseInt(val); break; }
+      }
+      if (zplMap[best]) {
+        encoded += zplMap[best];
+        count -= best;
+      } else {
+        encoded += char;
+        count--;
+      }
+    }
+    return encoded + char;
+  }
+
+  for (let i = 0; i < hexData.length; i += charsPerRow) {
+    const row = hexData.substring(i, i + charsPerRow);
+
+    // Check for all-white or all-black rows
+    if (/^0+$/.test(row)) { result += ',\n'; continue; }
+    if (/^F+$/i.test(row)) { result += '!\n'; continue; }
+
+    // Run-length encode the row
+    let compRow = '';
+    let j = 0;
+    while (j < row.length) {
+      const char = row[j];
+      let runLen = 1;
+      while (j + runLen < row.length && row[j + runLen] === char) runLen++;
+      compRow += encodeRepeat(char, runLen);
+      j += runLen;
+    }
+
+    result += compRow + '\n';
+  }
+
+  return result;
+}
+
+// ── Utility Functions ──
+function escapeZPL(text) {
+  return text.replace(/\\/g, '\\\\').replace(/\^/g, '\\^').replace(/~/g, '\\~');
+}
+
+function countBits(byte) {
+  let count = 0;
+  while (byte) { count += byte & 1; byte >>= 1; }
+  return count;
+}
+
+function formatBytes(bytes) {
+  if (bytes === 0) return '0 B';
+  const units = ['B', 'KB', 'MB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(1024));
+  return (bytes / Math.pow(1024, i)).toFixed(i > 0 ? 1 : 0) + ' ' + units[i];
+}
+
+function showProgress(pct) {
+  document.getElementById('progressBar').classList.add('active');
+  document.getElementById('progressFill').style.width = pct + '%';
+}
+
+function hideProgress() {
+  document.getElementById('progressBar').classList.remove('active');
+}
+
+// ── Download & Copy ──
+function downloadZPL() {
+  if (!generatedZPL) return;
+  const blob = new Blob([generatedZPL], { type: 'application/octet-stream' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  const name = pdfFile ? pdfFile.name.replace('.pdf', '') : 'label';
+  a.download = name + '.zpl';
+  a.click();
+  URL.revokeObjectURL(url);
+  log('Downloaded ZPL file', 'success');
+}
+
+function copyZPL() {
+  if (!generatedZPL) return;
+  navigator.clipboard.writeText(generatedZPL).then(() => {
+    log('ZPL copied to clipboard', 'success');
+    const btn = document.getElementById('copyBtn');
+    const orig = btn.innerHTML;
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg> Copied!';
+    setTimeout(() => btn.innerHTML = orig, 2000);
+  });
+}
+
+// ── Logging ──
+function log(message, type = '') {
+  const logEl = document.getElementById('logContent');
+  const now = new Date();
+  const time = now.toTimeString().substring(0, 8);
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  entry.innerHTML = `<span class="log-time">${time}</span><span class="log-msg ${type}">${message}</span>`;
+  logEl.appendChild(entry);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function clearLog() {
+  document.getElementById('logContent').innerHTML = '';
+  log('Log cleared');
+}
+</script>
+</body>
+</html>
